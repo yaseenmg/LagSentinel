@@ -1,0 +1,5 @@
+{
+  "key.categories.lagsentinel": "LagSentinel",
+  "key.lagsentinel.copy_last_warning": "Copy Last Warning (full log line)",
+  "key.lagsentinel.manual_mark": "Manual Log Mark (stamp the log now)"
+}
