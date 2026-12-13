@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[66,)"
+license="MIT"
+
+[[mods]]
+modId="lagsentinel"
+version="1.0.2"
+displayName="LagSentinel"
+authors="yaseen_mg"
+# Works on its own on either side: a client without the mod can join a server that has it, and the reverse.
+displayTest="IGNORE_ALL_VERSION"
+description='''LagSentinel finds likely causes of lag in a Forge 26.3 modpack. It records freezes, slow ticks, memory pressure and entity activity, and analyses the last crash report. Warnings are written to the log only. Player snapshots and actions are not recorded. Before any record is retained or written, the logger redacts identity, UUID, world/dimension and coordinate fields. Earlier log files are not modified.'''
+
+[[dependencies.lagsentinel]]
+modId="forge"
+mandatory=true
+versionRange="[66,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.lagsentinel]]
+modId="minecraft"
+mandatory=true
+versionRange="[26.3,27)"
+ordering="NONE"
+side="BOTH"
