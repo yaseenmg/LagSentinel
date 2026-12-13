@@ -1,0 +1,18 @@
+Welcome Screen blur fix
+
+Root cause:
+WelcomeScreen.render() drew the panel and text, then called super.render().
+In Minecraft 1.21.1, Screen.render() calls renderBackground() before rendering
+widgets. That background pass draws the vanilla blurred title-screen panorama
+on top of the panel and text that WelcomeScreen had already drawn.
+
+Changes:
+- Draw an opaque WelcomeScreen-owned background (0xFF05090C).
+- Do not call super.render() from the end of the custom render method.
+- Render registered widgets explicitly after the custom panel/text so buttons
+  remain visible and interactive without invoking the vanilla background pass.
+
+Build status:
+Not built in this environment: Gradle 8.10.2 could not be downloaded because
+network DNS access to services.gradle.org is unavailable. Build locally with:
+  gradlew.bat build

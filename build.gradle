@@ -1,0 +1,274 @@
+plugins {
+    id 'java'
+    id 'maven-publish'
+    id 'net.neoforged.moddev' version '2.0.150'
+}
+
+group = 'com.yaseen.lagsentinel'
+version = '1.0.2'
+// Full artifact naming: LagSentinel-neoforge-1.21.11-1.0.0.jar (name-loader-minecraft-modversion).
+base { archivesName = 'LagSentinel-neoforge-26.1.2' }
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    withSourcesJar()
+}
+
+repositories {
+    mavenCentral()
+}
+
+neoForge {
+    version = '26.1.2.130'
+    runs {
+        client { client() }
+        server { server() }
+    }
+    mods {
+        lagsentinel {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    // The regression harnesses are plain Java mains: give the test classpath the libraries
+    // they compile against (the main classpath gets them from NeoForge/Minecraft).
+    testImplementation 'org.apache.logging.log4j:log4j-api:2.22.1'
+    testImplementation 'org.apache.logging.log4j:log4j-core:2.22.1'
+    testImplementation 'com.electronwill.night-config:core:3.6.7'
+    testImplementation 'com.electronwill.night-config:toml:3.6.7'
+    // Tests that touch DiagnosticsConfig need NeoForge's own classes at runtime.
+    testRuntimeOnly 'net.neoforged:neoforge:26.1.2.130'
+    implementation 'org.ow2.asm:asm-tree:9.7'
+    implementation 'com.google.code.gson:gson:2.10.1'
+    implementation 'org.apache.maven:maven-artifact:3.9.9'
+    // Shipped by Minecraft 26.1; compile against the exact versions it pins, do not bundle duplicates.
+    compileOnly 'com.github.oshi:oshi-core:6.4.10'
+    compileOnly 'net.java.dev.jna:jna-platform:5.14.0'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// The regression suites are plain Java mains run by the dedicated JavaExec tasks below.
+// JUnit must not scan them as test classes.
+tasks.named('test') { enabled = false }
+
+// The regression mains are compiled for Java 21; run them on the same toolchain, not on Gradle's JVM.
+tasks.withType(JavaExec).configureEach {
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+tasks.withType(Test).configureEach {
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+jar {
+    manifest {
+        attributes([
+            'Specification-Title'     : 'lagsentinel',
+            'Specification-Vendor'    : 'yaseen_mg',
+            'Specification-Version'   : '1',
+            'Implementation-Title'    : 'lagsentinel',
+            'Implementation-Version'  : project.version,
+            'Implementation-Vendor'   : 'yaseen_mg'
+        ])
+    }
+}
+
+// ------------------------------------------------------------------ verification suites
+// The regression suites are plain Java mains (no JUnit) and do not start Minecraft.
+tasks.register('selfSupervisorRegression', JavaExec) {
+    group = 'verification'
+    description = 'Runs regression checks for SelfSupervisor startup states and idle baselines.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.SelfSupervisorRegressionTest'
+}
+
+tasks.register('singleJournalRegression', JavaExec) {
+    group = 'verification'
+    description = 'Runs 1.19.4 single-journal checks: hold-and-replay, startup blackbox cleanup, SYSTEMS_FINAL, never-ran gating.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.SingleJournalRegressionTest'
+}
+
+tasks.register('protectionPolicyRegression', JavaExec) {
+    group = 'verification'
+    description = 'Runs refusal-only protection checks without reflection or external fault injection.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.ProtectionPolicyRegressionTest'
+}
+
+// 1.0.3 guarded-surface suite: every mutation path of both guarded maps must be refused, and the
+// core guardian's handler repair must repeat after a second detach. It existed in src/test but was
+// not wired into the build; it is now part of check.
+tasks.register('guardedSurfaceRegression', JavaExec) {
+    group = 'verification'
+    description = 'Runs guarded registry surface checks: every mutation path refused, repeatable handler repair.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.GuardedSurfaceRegressionTest'
+}
+tasks.named('check') { dependsOn 'guardedSurfaceRegression' }
+
+tasks.register('conflictRegression', JavaExec) {
+    group = 'verification'
+    description = 'Runs bounded static and effective-resource conflict evidence regression checks.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.ConflictRegressionTest'
+}
+tasks.named('check') {
+    dependsOn 'conflictRegression', 'selfSupervisorRegression', 'singleJournalRegression', 'protectionPolicyRegression'
+}
+
+tasks.register('conflictIntegrationRegression', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.ConflictIntegrationRegressionTest'
+}
+tasks.named('check') { dependsOn 'conflictIntegrationRegression' }
+
+tasks.register('entityLifecycleRegression', JavaExec) {
+    group = 'verification'
+    description = 'Runs mod-agnostic learned entity lifecycle and retention regression checks.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.EntityLifecycleMonitorRegressionTest'
+}
+tasks.named('check') { dependsOn 'entityLifecycleRegression' }
+
+tasks.withType(JavaExec).configureEach {
+    def scratch = layout.buildDirectory.dir('verification-temp')
+    doFirst { scratch.get().asFile.mkdirs() }
+    systemProperty 'java.io.tmpdir', scratch.get().asFile.absolutePath
+}
+
+tasks.register('loggerActivityRegression', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.LoggerActivityRegressionTest'
+}
+tasks.named('check') { dependsOn 'loggerActivityRegression' }
+
+// Production verifies callers' CodeSource, not their package name. Regression harnesses
+// therefore run in a single staged classes location, like the mod's real packaged classes.
+tasks.register('stageRegressionClasses', Sync) {
+    dependsOn tasks.named('testClasses')
+    from sourceSets.main.output
+    from sourceSets.test.output
+    into layout.buildDirectory.dir('regression-classes')
+}
+tasks.register('logFormatRegression', JavaExec) {
+    group = 'verification'
+    description = 'Runs 1.20.2 log-format checks: field boundaries, one package index per session, roster header, three conflict classes.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.LogFormatRegressionTest'
+}
+tasks.named('check') { dependsOn 'logFormatRegression' }
+
+tasks.withType(JavaExec).configureEach {
+    if (name.endsWith('Regression')) {
+        dependsOn tasks.named('stageRegressionClasses')
+        classpath = files(layout.buildDirectory.dir('regression-classes')) +
+                (sourceSets.test.runtimeClasspath - sourceSets.main.output - sourceSets.test.output)
+    }
+}
+
+tasks.register('conflictUpgradeRegression', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('testClasses')
+    classpath = files(layout.buildDirectory.dir('regression-classes')) +
+            (sourceSets.test.runtimeClasspath - sourceSets.main.output - sourceSets.test.output)
+    dependsOn tasks.named('stageRegressionClasses')
+    mainClass = 'com.yaseen.lagsentinel.ConflictUpgradeRegressionTest'
+}
+tasks.named('check') { dependsOn 'conflictUpgradeRegression' }
+
+tasks.register('playerPrivacyRegression', JavaExec) {
+    group = 'verification'
+    description = 'Runs the 1.0.0 privacy checks: no player-facing records survive in any log path.'
+    dependsOn tasks.named('stageRegressionClasses')
+    classpath = files(layout.buildDirectory.dir('regression-classes')) + configurations.testRuntimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.PlayerPrivacyRegressionTest'
+}
+tasks.named('check') { dependsOn 'playerPrivacyRegression' }
+
+tasks.register('logCompactionRegression', JavaExec) {
+    group = 'verification'
+    description = 'Runs the 1.0.0 log-compaction checks: exception, protection and explosion evidence passes the log policy.'
+    dependsOn tasks.named('stageRegressionClasses')
+    classpath = files(layout.buildDirectory.dir('regression-classes')) + configurations.testRuntimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.LogCompactionRegressionTest'
+}
+tasks.named('check') { dependsOn 'logCompactionRegression' }
+
+tasks.register('conflictCoverageRegression', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('stageRegressionClasses')
+    classpath = files(layout.buildDirectory.dir('regression-classes')) + configurations.testRuntimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.ConflictCoverageRegressionTest'
+}
+tasks.named('check') { dependsOn 'conflictCoverageRegression' }
+
+tasks.register('conflictEvidenceRegression', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('stageRegressionClasses')
+    classpath = files(layout.buildDirectory.dir('regression-classes')) + configurations.testRuntimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.ConflictEvidenceRegressionTest'
+}
+tasks.named('check') { dependsOn 'conflictEvidenceRegression' }
+
+tasks.register('diskIoRegression', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('stageRegressionClasses')
+    classpath = files(layout.buildDirectory.dir('regression-classes')) + configurations.testRuntimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.DiskIoRegressionTest'
+}
+tasks.named('check') { dependsOn 'diskIoRegression' }
+
+tasks.register('conflictSeparateReportRegression', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('stageRegressionClasses')
+    classpath = files(layout.buildDirectory.dir('regression-classes')) + configurations.testRuntimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.ConflictSeparateReportRegressionTest'
+}
+tasks.named('check') { dependsOn 'conflictSeparateReportRegression' }
+
+tasks.register('performanceAccuracyRegression', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('stageRegressionClasses')
+    classpath = files(layout.buildDirectory.dir('regression-classes')) + configurations.testRuntimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.PerformanceAccuracyRegressionTest'
+}
+tasks.named('check') { dependsOn 'performanceAccuracyRegression' }
+
+// Session end-state suite: a cleanly closed previous journal is not reported as unclean and does not
+// make the core guardian rebuild the log; an unclean end still does both; the final generation decides.
+tasks.register('sessionEndStateRegression', JavaExec) {
+    group = 'verification'
+    description = 'Runs previous-session clean-close recognition and guardian startup recovery checks.'
+    dependsOn tasks.named('stageRegressionClasses')
+    classpath = files(layout.buildDirectory.dir('regression-classes')) + configurations.testRuntimeClasspath
+    mainClass = 'com.yaseen.lagsentinel.SessionEndStateRegressionTest'
+}
+tasks.named('check') { dependsOn 'sessionEndStateRegression' }
+
+// The harnesses are loader-free, but a few classes they exercise (DiagnosticsConfig) are compiled
+// against NeoForge. Give the verification JVMs the same runtime libraries the game has.
+tasks.matching { it instanceof JavaExec && it.name.endsWith('Regression') }.configureEach {
+    classpath += configurations.runtimeClasspath
+}
