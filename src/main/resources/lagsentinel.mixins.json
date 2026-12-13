@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.yaseen.lagsentinel.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "ExplosionMixin",
+    "LivingEntityHurtMixin",
+    "LivingEntityUseItemMixin",
+    "ProjectileMixin"
+  ],
+  "client": [
+    "MinecraftMixin",
+    "SoundEngineMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
