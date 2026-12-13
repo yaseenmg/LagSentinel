@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "LagSentinel",
+    "min_format": 84,
+    "max_format": 101
+  }
+}
